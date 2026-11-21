@@ -1,0 +1,102 @@
+const HOUR = 60 * 60 * 1000;
+const LOOKBACK = 7 * 24 * HOUR;
+const CSV_HEADER = 'consumer_id,request_count,last_seen_utc';
+
+function utc(value) {
+  const date = new Date(value);
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/.test(value)
+    || !Number.isFinite(date.getTime())
+    || date.toISOString().replace('.000Z', 'Z') !== value.replace('.000Z', 'Z')) {
+    throw new Error('Enter a UTC timestamp such as 2026-12-01T09:00:00Z.');
+  }
+  return date.getTime();
+}
+
+function field(value, label, limit = 100) {
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > limit) {
+    throw new Error(`Enter ${label} (maximum ${limit} characters).`);
+  }
+  return value.trim();
+}
+
+function configure(input, owner, now) {
+  const method = field(input.method, 'an HTTP method').toUpperCase();
+  const route = field(input.route, 'an endpoint path', 200);
+  if (!/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/.test(method)
+    || !/^\/[a-zA-Z0-9_/.{}-]*$/.test(route)) {
+    throw new Error('Enter an HTTP method and a path without a host or query string.');
+  }
+  const shutdown = utc(input.shutdown);
+  if (shutdown <= now) throw new Error('Choose a shutdown time in the future.');
+  return { owner, method, route, service: field(input.service, 'a production service'),
+    version: field(input.version, 'an API version'), shutdown };
+}
+
+function parseSnapshot(input, now) {
+  const start = utc(input.start);
+  const end = utc(input.end);
+  if (end <= start || end > now) throw new Error('Choose a valid observation window ending in the past.');
+  if (typeof input.csv !== 'string' || input.csv.length > 24000) {
+    throw new Error('Usage CSV must be at most 24,000 characters.');
+  }
+  const [header, ...lines] = input.csv.trim().split(/\r?\n/);
+  if (header !== CSV_HEADER || lines.length > 200) {
+    throw new Error(`Use the header ${CSV_HEADER} and at most 200 rows.`);
+  }
+  const seen = new Set();
+  const consumers = lines.map((line, index) => {
+    const [id, count, lastSeen, ...extra] = line.split(',');
+    const valid = /^[a-zA-Z0-9_.-]{1,80}$/.test(id) && /^[1-9]\d{0,8}$/.test(count ?? '')
+      && !extra.length && !seen.has(id);
+    if (!valid) throw new Error(`Invalid or duplicate consumer on CSV line ${index + 2}.`);
+    const timestamp = utc(lastSeen);
+    if (timestamp < start || timestamp > end) {
+      throw new Error(`Last use on CSV line ${index + 2} is outside the observation window.`);
+    }
+    seen.add(id);
+    return { id, count: Number(count), lastSeen: timestamp };
+  });
+
+  consumers.sort((left, right) => left.id.localeCompare(right.id));
+  return { start, end, consumers, complete: input.complete === true,
+    source: field(input.source, 'a source reference', 250) };
+}
+
+function evaluate(state, now) {
+  if (!state) return null;
+  const { snapshot, request } = state;
+  const active = snapshot?.consumers.filter(({ lastSeen }) => lastSeen >= snapshot.end - LOOKBACK) ?? [];
+  const unknown = !snapshot || !snapshot.complete || snapshot.end <= now - 24 * HOUR
+    || snapshot.start > snapshot.end - LOOKBACK;
+  const readiness = active.length ? 'Blocked' : unknown ? 'Unknown' : 'Ready for review';
+  const approvalValid = Boolean(state.approval && readiness === 'Ready for review'
+    && now < request.shutdown && now < state.approval.validUntil);
+  return { readiness, approvalValid, active, unknown,
+    status: approvalValid ? 'Approved' : state.approval ? 'Review required' : readiness };
+}
+
+function applySnapshot(state, snapshot, now) {
+  if (!state) throw new Error('Register the retirement before uploading usage.');
+  if (state.snapshot && JSON.stringify(state.snapshot) === JSON.stringify(snapshot)) return state;
+  if (state.snapshot && snapshot.end <= state.snapshot.end) {
+    throw new Error('Import a snapshot with a newer observation end time.');
+  }
+  const updated = { ...state, snapshot };
+  if (state.approval && (!evaluate(state, now).approvalValid || evaluate(updated, now).readiness !== 'Ready for review')) {
+    updated.approval = { ...state.approval, validUntil: Math.min(state.approval.validUntil, now) };
+  } else if (state.approval) {
+    updated.approval = { ...state.approval, validUntil: snapshot.end + 24 * HOUR };
+  }
+  return updated;
+}
+
+function approve(state, actor, now) {
+  if (!state) throw new Error('Register the retirement first.');
+  if (state.request.owner === actor) throw new Error('Ask a project administrator other than the owner to review.');
+  if (now >= state.request.shutdown || evaluate(state, now).readiness !== 'Ready for review') {
+    throw new Error('Review requires current, complete evidence and a future shutdown time.');
+  }
+  return { ...state, approval: { actor, at: now, validUntil: state.snapshot.end + 24 * HOUR } };
+}
+
+module.exports = { configure, parseSnapshot, evaluate, applySnapshot, approve };

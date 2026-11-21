@@ -1,0 +1,30 @@
+modules:
+  jira:issuePanel:
+    - key: sunset-check
+      title: Sunset Check
+      icon: https://developer.atlassian.com/platform/forge/images/issue-panel-icon.svg
+      resource: issue-panel
+      render: native
+      resolver:
+        function: resolver
+  function:
+    - key: resolver
+      handler: index.handler
+resources:
+  - key: issue-panel
+    path: src/frontend.jsx
+permissions:
+  scopes:
+    - read:jira-work
+    - storage:app
+app:
+  runtime:
+    name: nodejs22.x
+  storage:
+    entities:
+      - name: retirement
+        attributes:
+          revision:
+            type: integer
+          state:
+            type: any

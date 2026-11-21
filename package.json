@@ -1,0 +1,16 @@
+{
+  "name": "sunset-check",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@forge/api": "^5",
+    "@forge/bridge": "^5",
+    "@forge/kvs": "^1",
+    "@forge/react": "^11",
+    "@forge/resolver": "^1",
+    "react": "^18"
+  }
+}
