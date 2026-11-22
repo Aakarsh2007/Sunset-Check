@@ -28,3 +28,4 @@ app:
             type: integer
           state:
             type: any
+  id: ari:cloud:ecosystem::app/63d77a25-a746-407a-8d8c-f626c4a39b26
