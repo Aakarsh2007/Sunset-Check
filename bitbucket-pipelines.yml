@@ -1,0 +1,11 @@
+image: node:22
+
+pipelines:
+  custom:
+    sunset-check-sandbox:
+      - step:
+          name: Verify retirement before sandbox execution
+          deployment: test
+          script:
+            - node scripts/preflight.mjs
+            - echo "Sandbox retirement step reached. No real endpoint was changed."

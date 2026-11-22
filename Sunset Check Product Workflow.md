@@ -4,9 +4,15 @@
 
 Sunset Check helps API owners decide whether to retire an endpoint before a customer integration breaks. A team uses its existing gateway usage export, Jira migration tickets, and Confluence exceptions. The app records the evidence a reviewer approved and requests a fresh review when relevant evidence changes.
 
-The first release covers one production endpoint per retirement request and one supported CSV format. It includes onboarding, permissions, review history, and an installable sample scenario. The team executes the shutdown through its existing process. The product reports **Approved**, **Review required**, or **Retired** in Jira. It never changes the API or triggers a deployment.
+The competition release covers one production endpoint per retirement request and one supported gateway export format. It includes onboarding, permissions, review history, and an installable sample scenario. Jira, Confluence, Teamwork Graph, Rovo, and Bitbucket Pipelines are committed deliverables. The application reports **Approved**, **Review required**, or **Retired** in Jira. A Bitbucket preflight prevents the sample retirement pipeline from proceeding without a current approval. The team retains control of executing the shutdown.
 
 The business hypothesis is that a team can catch a dependency while the API is still available and spend less time reconciling records. This depends on the team's telemetry coverage and ability to identify consumers. Infrequent jobs may require positive migration evidence even when recent traffic is zero. [Atlassian’s public shutdown process](https://developer.atlassian.com/cloud/bitbucket/changelog/)
+
+## What past winners change in this plan
+
+- **Compass Whiteboard, 2024 Software Development winner.** Make dependencies visible where the decision happens. Put affected consumers, migration owners, blockers, and source links in the Jira review panel. [2024 winners](https://www.atlassian.com/blog/developers/codegeist-2024-winners)
+- **Secure Notes for Jira, 2025 Software Teams winner.** Give the reviewer a specific action in Jira and enforce who may take it. Show the evidence revision, the reviewer, and exactly why a previous approval became invalid. [2025 winners](https://www.atlassian.com/blog/development/meet-the-winners-of-codegeist-2025-atlassian-williams-racing-edition)
+- **FleetOps, 2025 Specialized Industries winner.** Turn an incoming signal into work someone can act on. Match a consumer ID to its migration issue, show the assigned owner, and keep unresolved identities visible for the API owner. [2025 winners](https://www.atlassian.com/blog/development/meet-the-winners-of-codegeist-2025-atlassian-williams-racing-edition)
 
 ## Who does what
 
@@ -23,12 +29,13 @@ An owner can view and manage only requests in projects they can access. Restrict
 
 1. **Set up.** The admin opens the app from Jira and chooses a project, reviewer group, and policy defaults. Onboarding offers a sample scenario with synthetic data and a blank production workflow.
 2. **Register a retirement.** From a Jira change issue, the owner records the production service, API version, HTTP method, route template, replacement, proposed shutdown time, and accountable owner. The app records the endpoint identity and confirms the review window and permitted source.
-3. **Link migration work.** The owner associates stable consumer IDs with Jira migration tasks and identifies longer-running jobs. Use Teamwork Graph to find linked work and Confluence pages where available. Allow the owner to confirm links explicitly. Missing access or unavailable retrieval must be visible.
+3. **Link migration work.** Teamwork Graph retrieves linked Jira tasks and Confluence pages from the retirement issue. The owner confirms stable consumer IDs and identifies longer-running jobs. Missing access or unavailable retrieval must be visible.
 4. **Record exceptions.** A reviewer verifies the linked Confluence decision, including affected consumer, endpoint, valid-through timestamp, approver, and reason. If shutdown would fall inside the extension, that retirement is blocked. An expired extension does not clear continuing traffic.
 5. **Import usage.** The owner uploads a complete snapshot for the endpoint and time window. Preview accepted and rejected rows, unmatched consumer IDs, and coverage metadata before committing. Show the latest accepted snapshot and last successful check on the Jira panel.
 6. **Evaluate readiness.** Check actual old-endpoint traffic, telemetry freshness and coverage, migration evidence, and active extensions. Display each finding with its source, observed time, and owner. A Jira task marked Done must not cancel contradictory telemetry.
 7. **Approve.** An authorized reviewer approves the current evidence revision. Record the actor, time, policy, endpoint, planned shutdown time, evidence references, and verdict. Recheck before execution. If a new blocker appears, relevant scope changes, or evidence becomes stale, set the request to **Review required**. When the blocker clears, require a new approval.
-8. **Close.** After the team executes the retirement, a reviewer records completion time and the execution reference. Preserve history. Allow a new linked request if a rollback or a rescheduled shutdown needs another review.
+8. **Explain and preflight.** The Rovo agent reads the same verdict and evidence as Jira and explains the next action with source links. Bitbucket Pipelines requests a fresh, read-only preflight for the exact retirement immediately before the sample retirement step. Proceed only on a current matching approval.
+9. **Close.** After execution, a reviewer records completion time and links the pipeline run. Preserve history. Allow a new linked request for rollback or rescheduling.
 
 ## Readiness and approval rules
 
@@ -54,7 +61,17 @@ The app re-evaluates after imports and relevant edits, on a schedule for evidenc
 
 Store aggregated facts and source links. Exclude request bodies, tokens, raw headers, and unrelated endpoints from imports. Use site-scoped storage and permission checks at read and write. Keep the Jira change summary free of restricted customer or document content. Confluence holds the documented decision or waiver. Gateway tooling remains the source of usage data.
 
-Proposed architecture is a Forge Jira issue panel for review, an admin configuration screen, Forge storage, and a rule engine called after an accepted write. Confirm scheduling, storage limits, permission behavior, and available Teamwork Graph queries before selecting exact modules and scopes. Use Teamwork Graph to bring linked Jira and Confluence evidence into the decision when verified. [Forge issue panel](https://developer.atlassian.com/platform/forge/manifest-reference/modules/jira-issue-panel/) · [Teamwork Graph API](https://developer.atlassian.com/platform/teamwork-graph/call-the-teamwork-graph-api/) · [Forge distribution](https://developer.atlassian.com/platform/forge/distribute-your-apps/)
+Use one Forge decision engine for Jira, Rovo, and pipeline preflight. Store decision revisions atomically and recheck source permissions at the point of access. Verify integration access, scopes, scheduling, storage limits, and clean-site installation early.
+
+| Integration | Build deliverable | Acceptance check |
+| --- | --- | --- |
+| Jira | Issue panel, migration task evidence, owner mapping, human approval, and decision history. | A Done issue with new old-endpoint traffic shows both conflicting sources and moves to Review required. |
+| Confluence | Linked and versioned shutdown exceptions with scope, approver, and UTC expiry. | A valid extension blocks an earlier planned shutdown. A changed page sends the decision back for review. Restricted content stays restricted. |
+| Teamwork Graph | Retrieve linked Jira and Confluence evidence with a curated or registered persisted query. Verify decision-critical fields and source access before approval. | A clean installation retrieves real linked records, and a changed record affects the decision. Missing required evidence becomes Unknown. |
+| Rovo | Forge `rovo:agent` with a read-only decision lookup action that answers why retirement is blocked and who owns follow-up. | Rovo matches the Jira verdict and links the sources visible to the requester. An inaccessible issue or source yields an access-aware response. |
+| Bitbucket Pipelines | Authenticate a preflight call to the Forge decision engine for a configured repository, environment, Jira issue, and endpoint. Use a sandbox pipeline that demonstrates the result without shutting down a live service. | Approved permits the sample step. New traffic, expired evidence, identity mismatch, or an unavailable decision stops it. Recheck immediately before execution and log the evaluated revision. |
+
+Jira Service Management already supports deployment gating. Sunset Check adds the API-specific evidence behind the decision, including consumer traffic, migration work, and approved extensions. Verify the supported Forge authentication path before wiring the pipeline, bind credentials to the installation and repository, and keep them in secured variables. [Forge app REST access](https://developer.atlassian.com/platform/forge/access-rest-apis-exposed-by-a-forge-app/) · [Teamwork Graph API](https://developer.atlassian.com/platform/teamwork-graph/call-the-teamwork-graph-api/) · [Bitbucket integration](https://developer.atlassian.com/cloud/bitbucket/) · [JSM deployment gating](https://support.atlassian.com/jira-service-management-cloud/docs/set-up-deployment-gating/)
 
 ## Edge cases and acceptance checks
 
@@ -81,12 +98,12 @@ Proposed architecture is a Forge Jira issue panel for review, an admin configura
 
 | Days | Work and exit check |
 | --- | --- |
-| 1–4 | Replay a real retirement with an API owner. Confirm usable usage exports, consumer IDs, and whether a late blocker would change a decision. On a dev site verify Forge install, source permissions, link discovery, and reviewer access before locking architecture. |
-| 5–12 | Build setup, request registration, import, and rule evaluation. Run the same sample through blocked, unknown, and ready outcomes. |
-| 13–20 | Add approval, revision checks, expiry, history, and onboarding. Exercise the edge-case table, including errors and reloads. |
-| 21–26 | Test on a clean second site. Have a tester install with only the written instructions. Compare manual review time and app-assisted review time using the same evidence and report the sample size. |
+| 1–4 | Verify the existing Jira install with two users. Prove Graph access, Confluence permissions, the Rovo action, and pipeline authentication in test environments. Replay a real retirement with an API owner and confirm usable exports. |
+| 5–12 | Complete Jira owner mapping, Graph discovery, Confluence exceptions, review history, and revision-bound approval. Exercise blocked, unknown, and ready outcomes. |
+| 13–20 | Complete the Rovo explanation and Bitbucket preflight. Test invalidation, stale data, access denial, dependency outages, and concurrent writes. |
+| 21–26 | Test all integrations on a clean second site using only the judge guide. Compare manual and app-assisted review using the same evidence. Report time to decision, whether the decision changed, and sample size. |
 | 27–30 | Record the demo, verify the installation link again, and submit. Preserve buffer by aiming for December 20 ahead of the official deadline on December 23 at 1:30 a.m. IST. |
 
-The demo starts from an approved Jira retirement. Import a fresh snapshot showing a formerly migrated customer still calling the old API. The panel changes to **Review required**, names the owner, and links the original approval and new evidence. Give judges a second scenario with stale evidence and a documented extension to test the rules independently.
+The demo starts with an approved Jira retirement and a passing sandbox pipeline preflight. Import a fresh snapshot showing a customer whose migration ticket says Done still calling the old API. The panel changes to **Review required** and shows who owns the issue, last observed use, and the source records. Rovo explains the same verdict. Run the pipeline again and show it stop before the sample retirement step. Give judges a second scenario where Confluence records an active extension and the usage export is stale.
 
-Enter **Apps for Software Teams**. Submit a working installation link, setup instructions, a product and technical description, and a public YouTube demo under five minutes. Claim the Teamwork Graph bonus if the judge installation can exercise the integration. Measure time to decision and blockers surfaced before shutdown. Report avoided disruption as a potential outcome unless a real deployment demonstrates it. [Codegeist official rules](https://codegeist2026.devpost.com/rules)
+Enter **Apps for Software Teams** and target the **Teamwork Graph** and **Rovo agent** bonuses. Verify both bonus flows on the judge installation. Submit the working installation link, all setup steps, the technology explanation, and a public YouTube demo under five minutes. The finish criteria cover working integrations, a clear review panel, a measured migration replay, a distinct evidence-driven approval decision, and a reproducible end-to-end demo. Report avoided disruption as a potential outcome unless demonstrated in a real deployment. [Codegeist official rules](https://codegeist2026.devpost.com/rules)

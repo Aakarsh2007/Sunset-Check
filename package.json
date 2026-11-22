@@ -6,7 +6,7 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@forge/api": "^5",
+    "@forge/api": "^8.5.0",
     "@forge/bridge": "^5",
     "@forge/kvs": "^1",
     "@forge/react": "^11",

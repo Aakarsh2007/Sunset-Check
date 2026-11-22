@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { applySnapshot, approve, configure, evaluate, parseSnapshot } = require('../src/retirement');
+const { applySnapshot, approve, configure, evaluate, evidenceRules, parseSnapshot } = require('../src/retirement');
 
 const now = Date.parse('2026-12-01T09:00:00Z');
 const hour = 60 * 60 * 1000;
@@ -50,4 +50,23 @@ test('invalid CSV, duplicate consumers and impossible timestamps are rejected', 
   assert.throws(() => parseSnapshot({ ...input, csv: `${csv}\n${row}\n${row}` }, now), /duplicate/);
   assert.throws(() => parseSnapshot({ ...input, csv: 'wrong' }, now), /header/);
   assert.throws(() => parseSnapshot({ ...input, start: '2026-11-31T09:00:00Z' }, now), /UTC timestamp/);
+});
+
+test('a source revision change requires a new approval even when all migrations remain done', () => {
+  const migration = { id: '10', key: 'API-10', updated: 'revision-a', done: true };
+  const checked = evidenceRules(retirement, [migration], []);
+  const approved = approve(applySnapshot(retirement, clean, now), 'reviewer', now, checked);
+  assert.equal(evaluate(approved, now, checked).status, 'Approved');
+  const edited = evidenceRules(retirement, [{ ...migration, updated: 'revision-b' }], []);
+  assert.equal(evaluate(approved, now, edited).status, 'Review required');
+});
+
+test('extensions block shutdown, and unverified or inaccessible records fail closed', () => {
+  const extension = { id: '20', version: 2, confirmedVersion: 2, until: retirement.request.shutdown + hour };
+  const state = applySnapshot(retirement, clean, now);
+  assert.equal(evaluate(state, now, evidenceRules(state, [], [extension])).status, 'Blocked');
+  const changed = evidenceRules(state, [{ available: false }], [{ ...extension, version: 3 }]);
+  assert.equal(evaluate(state, now, changed).status, 'Unknown');
+  const infrequent = { id: '11', key: 'API-11', updated: 'a', done: true, requiresVerification: true, verified: false };
+  assert.equal(evaluate(state, now, evidenceRules(state, [infrequent], [])).status, 'Unknown');
 });

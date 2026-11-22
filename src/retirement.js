@@ -62,27 +62,32 @@ function parseSnapshot(input, now) {
     source: field(input.source, 'a source reference', 250) };
 }
 
-function evaluate(state, now) {
+function evaluate(state, now, evidence = { blockers: [], unknown: [], revision: null }) {
   if (!state) return null;
   const { snapshot, request } = state;
   const active = snapshot?.consumers.filter(({ lastSeen }) => lastSeen >= snapshot.end - LOOKBACK) ?? [];
-  const unknown = !snapshot || !snapshot.complete || snapshot.end <= now - 24 * HOUR
+  const usageUnknown = !snapshot || !snapshot.complete || snapshot.end <= now - 24 * HOUR
     || snapshot.start > snapshot.end - LOOKBACK;
-  const readiness = active.length ? 'Blocked' : unknown ? 'Unknown' : 'Ready for review';
+  const unknown = usageUnknown || evidence.unknown.length > 0;
+  const readiness = active.length || evidence.blockers.length ? 'Blocked' : unknown ? 'Unknown' : 'Ready for review';
   const approvalValid = Boolean(state.approval && readiness === 'Ready for review'
-    && now < request.shutdown && now < state.approval.validUntil);
-  return { readiness, approvalValid, active, unknown,
-    status: approvalValid ? 'Approved' : state.approval ? 'Review required' : readiness };
+    && (state.approval.evidenceRevision ?? null) === evidence.revision
+    && !state.retired && now < request.shutdown && now < state.approval.validUntil);
+  return { readiness, approvalValid, active, unknown, usageUnknown,
+    blockers: evidence.blockers, missingEvidence: evidence.unknown,
+    status: state.retired ? 'Retired' : approvalValid ? 'Approved' : state.approval ? 'Review required' : readiness };
 }
 
-function applySnapshot(state, snapshot, now) {
+function applySnapshot(state, snapshot, now, evidence) {
   if (!state) throw new Error('Register the retirement before uploading usage.');
+  if (state.retired) throw new Error('This retirement is already closed.');
   if (state.snapshot && JSON.stringify(state.snapshot) === JSON.stringify(snapshot)) return state;
   if (state.snapshot && snapshot.end <= state.snapshot.end) {
     throw new Error('Import a snapshot with a newer observation end time.');
   }
   const updated = { ...state, snapshot };
-  if (state.approval && (!evaluate(state, now).approvalValid || evaluate(updated, now).readiness !== 'Ready for review')) {
+  if (state.approval && (!evaluate(state, now, evidence).approvalValid
+    || evaluate(updated, now, evidence).readiness !== 'Ready for review')) {
     updated.approval = { ...state.approval, validUntil: Math.min(state.approval.validUntil, now) };
   } else if (state.approval) {
     updated.approval = { ...state.approval, validUntil: snapshot.end + 24 * HOUR };
@@ -90,13 +95,40 @@ function applySnapshot(state, snapshot, now) {
   return updated;
 }
 
-function approve(state, actor, now) {
+function approve(state, actor, now, evidence) {
   if (!state) throw new Error('Register the retirement first.');
   if (state.request.owner === actor) throw new Error('Ask a project administrator other than the owner to review.');
-  if (now >= state.request.shutdown || evaluate(state, now).readiness !== 'Ready for review') {
+  if (state.retired || now >= state.request.shutdown || evaluate(state, now, evidence).readiness !== 'Ready for review') {
     throw new Error('Review requires current, complete evidence and a future shutdown time.');
   }
-  return { ...state, approval: { actor, at: now, validUntil: state.snapshot.end + 24 * HOUR } };
+  return { ...state, approval: { actor, at: now, validUntil: state.snapshot.end + 24 * HOUR,
+    evidenceRevision: evidence?.revision ?? null } };
 }
 
-module.exports = { configure, parseSnapshot, evaluate, applySnapshot, approve };
+function evidenceRules(state, migrations, exceptions) {
+  const blockers = [];
+  const unknown = [];
+  const revisions = [];
+  for (const migration of migrations) {
+    if (migration.available === false) {
+      unknown.push('A registered migration issue could not be verified.');
+      continue;
+    }
+    revisions.push(['migration', migration.id, migration.updated, migration.done, migration.verified]);
+    if (!migration.done) blockers.push(`Migration ${migration.key} is still open.`);
+    else if (migration.requiresVerification && !migration.verified) {
+      unknown.push(`Migration ${migration.key} needs reviewer verification for an infrequent consumer.`);
+    }
+  }
+  for (const exception of exceptions) {
+    if (exception.available === false || exception.version !== exception.confirmedVersion) {
+      unknown.push('A Confluence exception is unavailable or has a new version requiring verification.');
+      continue;
+    }
+    revisions.push(['exception', exception.id, exception.version, exception.until]);
+    if (state.request.shutdown < exception.until) blockers.push('A confirmed Confluence extension covers the proposed shutdown.');
+  }
+  return { blockers, unknown, revision: revisions.length ? JSON.stringify(revisions) : null };
+}
+
+module.exports = { configure, parseSnapshot, evaluate, applySnapshot, approve, evidenceRules, utc, field };

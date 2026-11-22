@@ -1,13 +1,20 @@
 # Sunset Check
 
-Sunset Check is a Forge Jira issue panel for reviewing production usage before retiring an API endpoint. This first implementation registers a retirement, accepts aggregated usage evidence, and requires a fresh review when traffic reappears or evidence expires.
+Sunset Check is a Forge Jira issue panel for reviewing evidence before retiring an API endpoint. It combines usage exports with Jira migration issues and Confluence exceptions, and shares the decision with Rovo and a Bitbucket sandbox preflight.
 
 ## Install on a development site
 
 1. Install the Forge CLI, log in with your Atlassian account, and run `npm ci` from this directory.
-2. Run `forge register` to register the app and write its ID into the manifest. Use your existing app ID if your team already registered this app.
-3. Run `forge lint`, `forge deploy`, and `forge install`. Select Jira on your development site.
+2. Use the existing app registration in the manifest. Run `forge lint`, then deploy to development and upgrade the existing Jira installation to grant the new scopes.
+3. Connect Confluence for the same site through Atlassian Administration and ensure Rovo is enabled.
 4. Open a Jira issue you can edit and open **Sunset Check**. A separate Jira project administrator acts as reviewer.
+
+## Set up connected evidence and preflight
+
+- **Teamwork Graph.** Save the query in [config/linked-evidence.cypher](config/linked-evidence.cypher) against the registered app using the [persisted query workflow](https://developer.atlassian.com/platform/teamwork-graph/persisted-cypher-queries/). Declare `issueAri` as a required ARI and set the returned query key in the Forge environment as `SUNSET_GRAPH_QUERY_KEY` before deploying. Add Jira issue links and a Confluence page containing a link to the retirement issue. Run **Discover with Teamwork Graph**, then confirm the evidence in Jira.
+- **Migrations and exceptions.** Link each migration issue with an opaque consumer ID. Mark infrequent integrations for separate reviewer verification. Review the exception in Confluence and use the panel to attest its expiry for this endpoint. A page change requires verification again.
+- **Rovo.** Select **Sunset Check** in Rovo and ask why a specific Jira issue's retirement is blocked. Compare the returned verdict and linked evidence with the Jira panel.
+- **Bitbucket.** Create a Forge web trigger for `sunset-pipeline-preflight` on the Jira installation. In the panel, the reviewer binds a generated 32-byte hexadecimal secret to the target repository UUID and test deployment environment UUID. Mirror the pipeline files into an authorized Bitbucket sandbox repo. Add deployment variables `SUNSET_PREFLIGHT_URL`, `SUNSET_ISSUE_ID` (numeric Jira issue ID), and secured `SUNSET_PREFLIGHT_TOKEN`. Use a unique secret per retirement, and restrict access to the test deployment environment. The Forge app identity needs read access to the linked Jira and Confluence sources for preflight to return a decision. Run the custom **sunset-check-sandbox** pipeline once while approved and again after later usage invalidates that approval.
 
 ## Try the first workflow
 
@@ -21,6 +28,6 @@ Sunset Check is a Forge Jira issue panel for reviewing production usage before r
 3. Have the reviewer open the issue panel and approve the usage review.
 4. Import a snapshot with a later observation end and a row for a real or synthetic consumer. Use a last-seen time within the new observation window. Verify that the panel shows **Review required** and identifies the caller.
 
-Use opaque consumer IDs and aggregated counts. The supported CSV is comma-delimited, with one row per consumer, a simple unquoted ID, a positive integer count, and a UTC timestamp such as `2026-12-01T09:00:00Z`. Usage approval covers only the uploaded telemetry. Jira migration verification, Confluence exceptions, Teamwork Graph integration, persistent decision history, and the final retirement workflow are pending.
+Use opaque consumer IDs and aggregated counts. The supported CSV is comma-delimited, with one row per consumer, a simple unquoted ID, a positive integer count, and a UTC timestamp such as `2026-12-01T09:00:00Z`. The panel records up to 50 app actions. Connected sources are rechecked when the app reads a decision or a pipeline calls preflight. A deployment attempt must pass preflight immediately before its retirement step.
 
 Run the local rules tests with `npm test`.
