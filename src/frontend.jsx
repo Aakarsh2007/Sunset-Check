@@ -113,9 +113,10 @@ function App() {
               <Heading size="small">Migration evidence</Heading>
               <Button isDisabled={busy} onClick={() => run('discover')}>Discover with Teamwork Graph</Button>
               {discovery && <Text>{discovery.items.length} visible linked records{discovery.truncated ? ' (first page)' : ''}</Text>}
+              {discovery?.graphUnavailable && <Text>Some Teamwork Graph evidence is unavailable.</Text>}
               {discovery?.items.map((item, index) => (
                 <Button key={index} onClick={() => update(item.type === 'Jira' ? 'migrationKey' : 'pageId',
-                  item.type === 'Jira' ? item.label : item.id)}>{item.type} · {item.label} · {item.id}</Button>
+                  item.type === 'Jira' ? item.label : item.id)}>{item.type} · {item.label} · {item.source}</Button>
               ))}
               {fields([['migrationKey', 'Migration issue key']])}
               {owner && fields([['consumer', 'Consumer ID']])}

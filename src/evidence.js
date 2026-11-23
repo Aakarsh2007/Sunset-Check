@@ -57,8 +57,10 @@ export async function discover(cloudId, issueId) {
     }
   }`;
   const queryParams = { issueAri: `ari:cloud:jira:${cloudId}:issue/${issueId}` };
-  const results = await Promise.all(keys.map(async (queryKey, index) => {
-    const response = await api.asUser().requestTeamworkGraph(query, { queryKey, queryParams }, operation);
+  const client = api.asUser();
+  const directLinks = getJson(() => client.requestJira(route`/rest/api/3/issue/${issueId}?fields=issuelinks`));
+  const graphResults = Promise.allSettled(keys.map(async (queryKey, index) => {
+    const response = await client.requestTeamworkGraph(query, { queryKey, queryParams }, operation);
     const result = await response.json().catch(() => null);
     if (!response.ok || result?.errors?.length || !result?.data?.customQuery) {
       console.warn('Teamwork Graph lookup failed', {
@@ -73,11 +75,28 @@ export async function discover(cloudId, issueId) {
     }
     return result.data.customQuery;
   }));
+  const [outcomes, linkedIssue] = await Promise.all([graphResults, directLinks]);
+  const results = outcomes.filter(({ status }) => status === 'fulfilled').map(({ value }) => value);
+  if (!results.length && !Array.isArray(linkedIssue?.fields?.issuelinks)) {
+    throw new Error('Linked evidence is unavailable. Try manual linking.');
+  }
   const items = results.flatMap(({ edges }) => edges).flatMap(({ node }) => node.columns.map(({ value }) => {
-    const id = value.id?.split('/').pop();
-    if (value.data?.__typename === 'JiraWorkItem') return { type: 'Jira', id, label: value.data.key };
-    if (value.data?.__typename === 'ConfluencePage') return { type: 'Confluence', id, label: value.data.title };
+    const id = value?.id?.split('/').pop();
+    if (value?.data?.__typename === 'JiraWorkItem' && value.data.key) {
+      return { type: 'Jira', id, label: value.data.key, source: 'Teamwork Graph' };
+    }
+    if (value?.data?.__typename === 'ConfluencePage' && /^\d+$/.test(id ?? '')) {
+      return { type: 'Confluence', id, label: value.data.title, source: 'Teamwork Graph' };
+    }
     return null;
   })).filter(Boolean);
-  return { truncated: results.some(({ pageInfo }) => pageInfo.hasNextPage), items };
+  const visible = new Map(items.map((item) => [`${item.type}:${item.type === 'Jira' ? item.label : item.id}`, item]));
+  for (const link of linkedIssue?.fields?.issuelinks ?? []) {
+    const target = link.outwardIssue ?? link.inwardIssue;
+    if (target?.key && !visible.has(`Jira:${target.key}`)) {
+      visible.set(`Jira:${target.key}`, { type: 'Jira', id: target.id, label: target.key, source: 'Jira issue link' });
+    }
+  }
+  return { truncated: results.some(({ pageInfo }) => pageInfo.hasNextPage),
+    graphUnavailable: outcomes.some(({ status }) => status === 'rejected'), items: [...visible.values()] };
 }
