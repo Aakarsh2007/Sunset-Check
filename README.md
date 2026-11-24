@@ -28,6 +28,6 @@ Sunset Check is a Forge Jira issue panel for reviewing evidence before retiring 
 3. Have the reviewer open the issue panel and approve the usage review.
 4. Import a snapshot with a later observation end and a row for a real or synthetic consumer. Use a last-seen time within the new observation window. Verify that the panel shows **Review required** and identifies the caller.
 
-Use opaque consumer IDs and aggregated counts. The supported CSV is comma-delimited, with one row per consumer, a simple unquoted ID, a positive integer count, and a UTC timestamp such as `2026-12-01T09:00:00Z`. The panel records up to 50 app actions. Connected sources are rechecked when the app reads a decision or a pipeline calls preflight. A deployment attempt must pass preflight immediately before its retirement step.
+Use opaque consumer IDs and aggregated counts. The supported CSV is comma-delimited, with one row per consumer, a simple unquoted ID, a positive integer count, and a UTC timestamp such as `2026-12-01T09:00:00Z`. Each accepted import retains positive observations from earlier exports until they leave the rolling seven-day review window. A later export that omits a recent caller therefore keeps the retirement blocked, and the reviewer can distinguish earlier observations from current ones. The panel records up to 50 app actions. Connected sources are rechecked when the app reads a decision or a pipeline calls preflight. A deployment attempt must pass preflight immediately before its retirement step.
 
 Run the local rules tests with `npm test`.

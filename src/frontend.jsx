@@ -76,11 +76,13 @@ function App() {
           <Text>Planned shutdown {formatDate(state.request.shutdown)}</Text>
           {state.snapshot && <Text>Evidence through {formatDate(state.snapshot.end)} from {state.snapshot.source}</Text>}
           {state.approval && <Text>Last usage review approved {formatDate(state.approval.at)}</Text>}
+          {state.approval?.approvedObservationEnd && (
+            <Text>Original approval evidence through {formatDate(state.approval.approvedObservationEnd)}</Text>
+          )}
           {evaluation.usageUnknown && <Text>Provide a complete seven-day export observed within the last 24 hours.</Text>}
-          {evaluation.blockers.map((reason, index) => <Text key={index}>{reason}</Text>)}
-          {evaluation.missingEvidence.map((reason, index) => <Text key={index}>{reason}</Text>)}
+          {evaluation.reviewReasons.map((reason) => <Text key={reason}>{reason}</Text>)}
           {evaluation.active.map((consumer) => (
-            <Text key={consumer.id}>{consumer.id} made {consumer.count} requests in the export.
+            <Text key={consumer.id}>{consumer.id} made {consumer.count} requests in {consumer.carriedForward ? 'an earlier export' : 'the current export'}.
               Last seen {formatDate(consumer.lastSeen)}.
               {' '}{evidence.migrations.find((item) => item.consumer === consumer.id)?.owner ?? 'API owner to investigate.'}
             </Text>

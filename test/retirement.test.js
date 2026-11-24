@@ -15,7 +15,7 @@ const input = {
 };
 const clean = parseSnapshot(input, now);
 
-test('new production traffic invalidates approval and a later clean export requires a fresh decision', () => {
+test('new traffic invalidates approval and remains evidence throughout the rolling window', () => {
   const state = approve(applySnapshot(retirement, clean, now), 'reviewer', now);
   assert.equal(evaluate(state, now).status, 'Approved');
   const late = parseSnapshot({
@@ -27,7 +27,16 @@ test('new production traffic invalidates approval and a later clean export requi
   const replacement = parseSnapshot({ ...input, end: '2026-12-01T10:00:00Z' }, now + hour);
   const updated = applySnapshot(invalidated, replacement, now + hour);
   assert.equal(evaluate(updated, now + hour).status, 'Review required');
-  assert.equal(evaluate(approve(updated, 'reviewer', now + hour), now + hour).status, 'Approved');
+  assert.equal(evaluate(updated, now + hour).active[0].carriedForward, true);
+  assert.throws(() => approve(updated, 'reviewer', now + hour), /complete evidence/);
+
+  const later = now + 8 * 24 * hour;
+  const aged = applySnapshot(updated, parseSnapshot({
+    ...input, start: new Date(now).toISOString(), end: new Date(later).toISOString(),
+  }, later), later);
+  const rescheduled = { ...aged, request: { ...aged.request, shutdown: later + hour } };
+  assert.equal(evaluate(rescheduled, later).status, 'Review required');
+  assert.equal(evaluate(approve(rescheduled, 'reviewer', later), later).status, 'Approved');
 });
 
 test('incomplete, missing, and expired evidence cannot support approval', () => {

@@ -65,7 +65,8 @@ function parseSnapshot(input, now) {
 function evaluate(state, now, evidence = { blockers: [], unknown: [], revision: null }) {
   if (!state) return null;
   const { snapshot, request } = state;
-  const active = snapshot?.consumers.filter(({ lastSeen }) => lastSeen >= snapshot.end - LOOKBACK) ?? [];
+  const active = (snapshot?.observations ?? snapshot?.consumers ?? [])
+    .filter(({ lastSeen }) => lastSeen >= snapshot.end - LOOKBACK);
   const usageUnknown = !snapshot || !snapshot.complete || snapshot.end <= now - 24 * HOUR
     || snapshot.start > snapshot.end - LOOKBACK;
   const unknown = usageUnknown || evidence.unknown.length > 0;
@@ -73,7 +74,15 @@ function evaluate(state, now, evidence = { blockers: [], unknown: [], revision: 
   const approvalValid = Boolean(state.approval && readiness === 'Ready for review'
     && (state.approval.evidenceRevision ?? null) === evidence.revision
     && !state.retired && now < request.shutdown && now < state.approval.validUntil);
-  return { readiness, approvalValid, active, unknown, usageUnknown,
+  const reviewReasons = [...evidence.blockers, ...evidence.unknown];
+  if (active.length) reviewReasons.push('Recent calls to the old endpoint are still within the review window.');
+  if (usageUnknown) reviewReasons.push('Usage evidence is missing, incomplete, or stale.');
+  if (state.approval && (state.approval.evidenceRevision ?? null) !== evidence.revision) {
+    reviewReasons.push('Linked evidence changed since approval.');
+  }
+  if (state.approval && now >= state.approval.validUntil) reviewReasons.push('The prior approval is no longer valid.');
+  if (now >= request.shutdown) reviewReasons.push('The planned shutdown time has passed.');
+  return { readiness, approvalValid, active, unknown, usageUnknown, reviewReasons: [...new Set(reviewReasons)],
     blockers: evidence.blockers, missingEvidence: evidence.unknown,
     status: state.retired ? 'Retired' : approvalValid ? 'Approved' : state.approval ? 'Review required' : readiness };
 }
@@ -81,11 +90,28 @@ function evaluate(state, now, evidence = { blockers: [], unknown: [], revision: 
 function applySnapshot(state, snapshot, now, evidence) {
   if (!state) throw new Error('Register the retirement before uploading usage.');
   if (state.retired) throw new Error('This retirement is already closed.');
-  if (state.snapshot && JSON.stringify(state.snapshot) === JSON.stringify(snapshot)) return state;
+  if (state.snapshot) {
+    const { observations, ...previousExport } = state.snapshot;
+    if (JSON.stringify(previousExport) === JSON.stringify(snapshot)) return state;
+  }
   if (state.snapshot && snapshot.end <= state.snapshot.end) {
     throw new Error('Import a snapshot with a newer observation end time.');
   }
-  const updated = { ...state, snapshot };
+  const latest = new Map();
+  const previous = state.snapshot?.observations ?? state.snapshot?.consumers ?? [];
+  for (const consumer of previous) {
+    if (consumer.lastSeen >= snapshot.end - LOOKBACK) {
+      latest.set(consumer.id, { ...consumer, carriedForward: true });
+    }
+  }
+  for (const consumer of snapshot.consumers) {
+    if (consumer.lastSeen >= snapshot.end - LOOKBACK
+      && consumer.lastSeen >= (latest.get(consumer.id)?.lastSeen ?? 0)) {
+      latest.set(consumer.id, consumer);
+    }
+  }
+  if (latest.size > 500) throw new Error('Too many active consumers across usage exports. Review a narrower endpoint scope.');
+  const updated = { ...state, snapshot: { ...snapshot, observations: [...latest.values()] } };
   if (state.approval && (!evaluate(state, now, evidence).approvalValid
     || evaluate(updated, now, evidence).readiness !== 'Ready for review')) {
     updated.approval = { ...state.approval, validUntil: Math.min(state.approval.validUntil, now) };
@@ -101,7 +127,8 @@ function approve(state, actor, now, evidence) {
   if (state.retired || now >= state.request.shutdown || evaluate(state, now, evidence).readiness !== 'Ready for review') {
     throw new Error('Review requires current, complete evidence and a future shutdown time.');
   }
-  return { ...state, approval: { actor, at: now, validUntil: state.snapshot.end + 24 * HOUR,
+  return { ...state, approval: { actor, at: now, approvedObservationEnd: state.snapshot.end,
+    validUntil: state.snapshot.end + 24 * HOUR,
     evidenceRevision: evidence?.revision ?? null } };
 }
 
