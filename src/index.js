@@ -164,7 +164,8 @@ function hash(value) {
 }
 
 export async function rovoDecision(payload, context) {
-  if (!context?.accountId || !/^[A-Z][A-Z0-9_]*-\d+$/i.test(payload?.issueKey ?? '')) {
+  const accountId = context?.principal?.accountId ?? context?.accountId;
+  if (!accountId || !/^[A-Z][A-Z0-9_]*-\d+$/i.test(payload?.issueKey ?? '')) {
     return { status: 'Unavailable' };
   }
   const client = api.asUser();
@@ -172,7 +173,7 @@ export async function rovoDecision(payload, context) {
   if (!issue) return { status: 'Unavailable' };
   let user;
   try {
-    user = await access({ accountId: context.accountId, extension: { issue } });
+    user = await access({ accountId, extension: { issue } });
   } catch {
     return { status: 'Unavailable' };
   }
