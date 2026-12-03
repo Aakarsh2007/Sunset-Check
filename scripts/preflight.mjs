@@ -2,6 +2,9 @@ const { SUNSET_PREFLIGHT_URL, SUNSET_PREFLIGHT_TOKEN, SUNSET_ISSUE_ID,
   BITBUCKET_REPO_UUID, BITBUCKET_DEPLOYMENT_ENVIRONMENT_UUID } = process.env;
 
 async function check() {
+  if (!SUNSET_PREFLIGHT_URL) {
+    throw new Error('Preflight configuration is incomplete.');
+  }
   const endpoint = new URL(SUNSET_PREFLIGHT_URL);
   if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password
     || !/^[a-f0-9]{64}$/i.test(SUNSET_PREFLIGHT_TOKEN ?? '')
