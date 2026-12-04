@@ -1,4 +1,4 @@
-import api, { route } from '@forge/api';
+import api, { route, webTrigger } from '@forge/api';
 import { Filter, FilterConditions, kvs } from '@forge/kvs';
 import Resolver from '@forge/resolver';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -45,6 +45,19 @@ resolver.define('load', async ({ context }) => {
 resolver.define('discover', async ({ context }) => {
   const user = await access(context);
   return discover(context.cloudId, user.issueId);
+});
+
+resolver.define('pipelineSetup', async ({ context }) => {
+  const user = await access(context);
+  const record = await kvs.entity(entityName).get(user.key);
+  if (!record || record.state.retired || !user.reviewer || record.state.request.owner === user.actor) {
+    throw new Error('A separate Jira project administrator must configure pipeline access on an open retirement.');
+  }
+  try {
+    return { url: await webTrigger.getUrl('sunset-pipeline-preflight'), issueId: user.issueId };
+  } catch {
+    throw new Error('Could not generate the Bitbucket preflight URL. Try again.');
+  }
 });
 
 resolver.define('save', async ({ context, payload }) => {

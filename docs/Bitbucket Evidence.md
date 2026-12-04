@@ -14,4 +14,4 @@ These captures show the original Bitbucket and Jira screens. The sandbox step di
 
 ## Reproduce in your sandbox
 
-Use the [Bitbucket setup](../README.md#set-up-connected-evidence-and-preflight), [pipeline definition](../bitbucket-pipelines.yml), and [preflight script](../scripts/preflight.mjs). You need a Forge web trigger for your Jira installation, a Bitbucket test deployment environment, and a reviewer account. The approval-change test in the [Judge Guide](../Judge%20Guide.md) works directly in Jira and needs no pipeline trigger.
+Use the [Bitbucket setup](../README.md#set-up-connected-evidence-and-preflight), [pipeline definition](../bitbucket-pipelines.yml), and [preflight script](../scripts/preflight.mjs). As the reviewer, click **Get Bitbucket setup values** in Jira to get the preflight URL and numeric issue ID for your installation. The approval-change test in the [Judge Guide](../Judge%20Guide.md) also works directly in Jira without setting up a pipeline.

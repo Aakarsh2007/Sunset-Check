@@ -29,6 +29,7 @@ function App() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(true);
   const [discovery, setDiscovery] = useState(null);
+  const [pipelineSetup, setPipelineSetup] = useState(null);
 
   async function run(action) {
     setError('');
@@ -36,6 +37,10 @@ function App() {
     try {
       if (action === 'discover') {
         setDiscovery(await invoke('discover'));
+        return;
+      }
+      if (action === 'pipelineSetup') {
+        setPipelineSetup(await invoke('pipelineSetup'));
         return;
       }
       const result = action
@@ -133,6 +138,15 @@ function App() {
               {fields([['pageId', 'Confluence page ID'], ['until', 'Extension valid through (UTC)']])}
               <Button isDisabled={busy} onClick={() => run('exception')}>Confirm exception for this endpoint</Button>
               <Heading size="small">Bitbucket preflight binding</Heading>
+              <Button isDisabled={busy} onClick={() => run('pipelineSetup')}>Get Bitbucket setup values</Button>
+              {pipelineSetup && (
+                <Stack space="space.050">
+                  <Label labelFor="preflightUrl">SUNSET_PREFLIGHT_URL</Label>
+                  <Textfield id="preflightUrl" value={pipelineSetup.url} isReadOnly />
+                  <Label labelFor="preflightIssueId">SUNSET_ISSUE_ID</Label>
+                  <Textfield id="preflightIssueId" value={pipelineSetup.issueId} isReadOnly />
+                </Stack>
+              )}
               {fields([['repository', 'Repository UUID'], ['environment', 'Deployment environment UUID'],
                 ['pipelineToken', '64-character preflight secret']])}
               <Button isDisabled={busy} onClick={() => run('pipeline')}>Save pipeline binding</Button>
