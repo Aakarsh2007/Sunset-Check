@@ -8,7 +8,7 @@ Sunset Check helps a team catch API consumers that still depend on a retiring en
 
 Use the signed production installation link supplied with the submission. In the installer, choose an Atlassian site you administer, install for Jira, and connect Confluence. The app's [privacy notice](https://gist.github.com/Aakarsh2007/fb1f6c3ccd85950a7235c65b7164febe) describes the data it stores.
 
-The signed link was tested on December 4, 2026 on a fresh Cloud Developer Bundle site. The installer reported success for Jira and Confluence. Use the link from **Forge Developer Console → Sunset Check → Distribution → Installation link** in the submission.
+The signed link was tested on December 4, 2026 on a fresh Cloud Developer Bundle site. The installer reported success for Jira and Confluence. On that site, Sunset Check 3.3.0 registered a synthetic retirement, accepted a usage import, required a separate reviewer, blocked a Bitbucket run after approval was invalidated, allowed a subsequent run after fresh approval, and recorded reviewer-confirmed completion. The Bitbucket run executed a sandbox step only. Use the link from **Forge Developer Console → Sunset Check → Distribution → Installation link** in the submission.
 
 Use two Jira accounts with edit access to the same issue. The reviewer also needs permission to administer that project. In the issue, open **Sunset Check** and register a production endpoint, for example `GET /v1/invoices`, with a future shutdown time in UTC.
 
