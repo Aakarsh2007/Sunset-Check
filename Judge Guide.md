@@ -6,7 +6,7 @@ Sunset Check helps a team catch API consumers that still depend on a retiring en
 
 ## Install and try
 
-The production installation link will be added after the app is deployed, shared, and tested on a clean Jira Cloud site.
+Use the signed production installation link supplied with the submission. In the installer, choose an Atlassian site you administer, install for Jira, and connect Confluence. The app's [privacy notice](https://gist.github.com/Aakarsh2007/fb1f6c3ccd85950a7235c65b7164febe) describes the data it stores.
 
 Use two Jira accounts with edit access to the same issue. The reviewer also needs permission to administer that project. In the issue, open **Sunset Check** and register a production endpoint, for example `GET /v1/invoices`, with a future shutdown time in UTC.
 
