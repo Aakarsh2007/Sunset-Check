@@ -12,6 +12,8 @@ The signed link was tested on December 4, 2026 on a fresh Cloud Developer Bundle
 
 Use two Jira accounts with edit access to the same issue. The reviewer also needs permission to administer that project. In the issue, open **Sunset Check** and register a production endpoint, for example `GET /v1/invoices`, with a future shutdown time in UTC.
 
+[See public Bitbucket run evidence](docs/Bitbucket%20Evidence.md) for the failed preflight, successful rerun, and reviewer-confirmed retirement.
+
 ## Connect evidence and test the integrations
 
 1. Install Sunset Check for Jira and Confluence on the same test site. Use a Rovo-enabled site if testing the agent. Start with a synthetic Jira retirement issue and a second Jira issue for its migration.

@@ -17,7 +17,7 @@ Install the signed production build on an Atlassian Cloud site you administer. O
 | Rovo | Ask the Sunset Check agent for the current verdict and why it was reached. |
 | Bitbucket Pipelines | Observe preflight stop a sandbox run after approval is invalidated and pass after fresh approval. |
 
-The production installer was tested on a fresh Atlassian site. The [demo](https://www.youtube.com/watch?v=wlvyXatEKWU) shows the failed and successful Bitbucket runs and the reviewer recording completion. Those original run pages require access to the QA repository. To reproduce the check, use the [pipeline definition](bitbucket-pipelines.yml), [preflight script](scripts/preflight.mjs), and sandbox setup below. The sandbox leaves real endpoints untouched.
+The production installer was tested on a fresh Atlassian site. The [demo](https://www.youtube.com/watch?v=wlvyXatEKWU) shows the failed and successful Bitbucket runs and the reviewer recording completion. Review the [public Bitbucket run evidence](docs/Bitbucket%20Evidence.md) for the blocked run, the successful rerun, and the final Jira record. To reproduce the check, use the [pipeline definition](bitbucket-pipelines.yml), [preflight script](scripts/preflight.mjs), and sandbox setup below. The sandbox leaves real endpoints untouched.
 
 ## Develop and deploy
 
