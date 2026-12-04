@@ -132,6 +132,18 @@ function approve(state, actor, now, evidence) {
     evidenceRevision: evidence?.revision ?? null } };
 }
 
+function closeRetirement(state, actor, now, evidence, input) {
+  if (!state || state.request.owner === actor || !evaluate(state, now, evidence).approvalValid) {
+    throw new Error('A separate reviewer needs a current approval to record completion.');
+  }
+  if (input?.executionConfirmed !== true) {
+    throw new Error('Confirm that you verified successful execution before recording completion.');
+  }
+  return { ...state, retired: { at: now, actor,
+    reference: field(input.execution, 'the execution or pipeline run reference', 250),
+    approvalAt: state.approval.at, verification: 'reviewer-attested' } };
+}
+
 function evidenceRules(state, migrations, exceptions) {
   const blockers = [];
   const unknown = [];
@@ -158,4 +170,4 @@ function evidenceRules(state, migrations, exceptions) {
   return { blockers, unknown, revision: revisions.length ? JSON.stringify(revisions) : null };
 }
 
-module.exports = { configure, parseSnapshot, evaluate, applySnapshot, approve, evidenceRules, utc, field };
+module.exports = { configure, parseSnapshot, evaluate, applySnapshot, approve, closeRetirement, evidenceRules, utc, field };

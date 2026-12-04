@@ -136,11 +136,21 @@ function App() {
               {fields([['repository', 'Repository UUID'], ['environment', 'Deployment environment UUID'],
                 ['pipelineToken', '64-character preflight secret']])}
               <Button isDisabled={busy} onClick={() => run('pipeline')}>Save pipeline binding</Button>
-              {state.approval && fields([['execution', 'Execution or pipeline run reference']])}
-              {state.approval && <Button isDisabled={busy} onClick={() => run('close')}>Record completed retirement</Button>}
+              {evaluation.approvalValid && (
+                <Stack space="space.100">
+                  {fields([['execution', 'Execution or pipeline run reference']])}
+                  <Checkbox label="I verified successful execution for this endpoint"
+                    isChecked={input.executionConfirmed === true}
+                    onChange={(event) => update('executionConfirmed', event.target.checked)} />
+                  <Button isDisabled={busy || !input.executionConfirmed} onClick={() => run('close')}>
+                    Record completed retirement
+                  </Button>
+                </Stack>
+              )}
             </Stack>
           )}
-          {state.retired && <Text>Retired {formatDate(state.retired.at)} · {state.retired.reference}</Text>}
+          {state.retired && <Text>Retired {formatDate(state.retired.at)} · {state.retired.reference}
+            {state.retired.verification === 'reviewer-attested' ? ' · Execution confirmed by reviewer' : ''}</Text>}
           {!!state.history?.length && <Heading size="small">Recent decisions</Heading>}
           {state.history?.slice(-5).reverse().map((event, index) => (
             <Text key={index}>{formatDate(event.at)} · {event.action} · {event.status}</Text>

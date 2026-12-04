@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { applySnapshot, approve, configure, evaluate, evidenceRules, parseSnapshot } = require('../src/retirement');
+const { applySnapshot, approve, closeRetirement, configure, evaluate, evidenceRules, parseSnapshot } = require('../src/retirement');
 
 const now = Date.parse('2026-12-01T09:00:00Z');
 const hour = 60 * 60 * 1000;
@@ -14,6 +14,24 @@ const input = {
   source: 'Gateway export', complete: true, csv,
 };
 const clean = parseSnapshot(input, now);
+
+test('closing requires separate reviewer attestation and a current approval', () => {
+  const state = approve(applySnapshot(retirement, clean, now), 'reviewer', now);
+  const execution = { execution: 'Bitbucket sandbox run #42', executionConfirmed: true };
+
+  assert.throws(() => closeRetirement(state, 'owner', now, undefined, execution), /separate reviewer/);
+  assert.throws(() => closeRetirement(state, 'reviewer', now, undefined, {}), /verified successful execution/);
+  assert.throws(() => closeRetirement(state, 'reviewer', now, undefined, { executionConfirmed: true }), /reference/);
+  assert.throws(() => closeRetirement(state, 'reviewer', now + hour, undefined, execution), /current approval/);
+  const changed = { blockers: ['Migration reopened.'], unknown: [], revision: 'changed' };
+  assert.throws(() => closeRetirement(state, 'reviewer', now, changed, execution), /current approval/);
+
+  const closed = closeRetirement(state, 'reviewer', now, undefined, execution);
+  assert.equal(evaluate(closed, now).status, 'Retired');
+  assert.equal(closed.retired.verification, 'reviewer-attested');
+  assert.equal(closed.retired.reference, execution.execution);
+  assert.throws(() => closeRetirement(closed, 'reviewer', now, undefined, execution), /current approval/);
+});
 
 test('new traffic invalidates approval and remains evidence throughout the rolling window', () => {
   const state = approve(applySnapshot(retirement, clean, now), 'reviewer', now);

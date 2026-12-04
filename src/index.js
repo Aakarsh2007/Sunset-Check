@@ -3,7 +3,7 @@ import { Filter, FilterConditions, kvs } from '@forge/kvs';
 import Resolver from '@forge/resolver';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { confluencePage, discover, jiraIssue, readEvidence } from './evidence';
-import { applySnapshot, approve, configure, evaluate, field, parseSnapshot, utc } from './retirement';
+import { applySnapshot, approve, closeRetirement, configure, evaluate, field, parseSnapshot, utc } from './retirement';
 
 const resolver = new Resolver();
 const entityName = 'retirement';
@@ -124,9 +124,8 @@ resolver.define('save', async ({ context, payload }) => {
       if (state.request.shutdown <= now) throw new Error('Choose a shutdown time in the future.');
       break;
     case 'close':
-      if (!current || !reviewer || !current.state.approval) throw new Error('A separate reviewer must confirm a previously approved retirement.');
-      state = { ...current.state, retired: { at: now, actor: user.actor,
-        reference: field(payload.input.execution, 'the execution or pipeline run reference', 250) } };
+      if (!reviewer) throw new Error('A separate Jira project administrator must record completion.');
+      state = closeRetirement(current?.state, user.actor, now, evidence, payload.input);
       break;
     default:
       throw new Error('Unknown retirement action.');

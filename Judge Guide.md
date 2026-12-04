@@ -10,6 +10,17 @@ The production installation link will be added after the app is deployed, shared
 
 Use two Jira accounts with edit access to the same issue. The reviewer also needs permission to administer that project. In the issue, open **Sunset Check** and register a production endpoint, for example `GET /v1/invoices`, with a future shutdown time in UTC.
 
+## Connect evidence and test the integrations
+
+1. Install Sunset Check for Jira and Confluence on the same test site. Use a Rovo-enabled site if testing the agent. Start with a synthetic Jira retirement issue and a second Jira issue for its migration.
+2. Link the migration issue from the retirement in Jira. Create a Confluence page describing a synthetic extension and link back to the retirement issue. Choose **Discover with Teamwork Graph**. Check that the discovered evidence matches the source records. If installing under a separate Forge app registration, follow the [persisted query setup](README.md#set-up-connected-evidence-and-preflight).
+3. As owner, link the migration issue in the panel with an opaque consumer ID. As reviewer, confirm the Confluence page ID and a UTC extension date after the planned shutdown. Verify that this blocks retirement. Use a separate fixture without an extension for the approved pipeline test.
+4. In **Ask Rovo**, select **Sunset Check** and ask it to read the retirement decision for the Jira issue key. Compare the verdict and reason with the Jira panel. Ask about a nonexistent issue key and check that it returns **Unavailable**.
+5. Configure a private Bitbucket sandbox using the [preflight setup](README.md#set-up-connected-evidence-and-preflight). Bind the Test environment and save its token as a secured deployment variable before approving. Run `sunset-check-sandbox` while Jira shows **Approved**, then reopen the linked migration and rerun. The second run should stop before the sandbox retirement step.
+6. To test completion, use a separate approved fixture. After confirming successful execution in the sandbox, the reviewer enters the run reference, checks **I verified successful execution for this endpoint**, and records completion. An expired or invalidated approval prevents completion. Execution verification is a reviewer attestation.
+
+## Test approval invalidation with a usage export
+
 1. Under **Import production usage**, enter a source reference such as **Synthetic gateway export**. Set the observation start at least eight days ago and the observation end within the last hour. Paste the header below and confirm the sample covers the entire selected window.
 2. Open the same issue from the reviewer account. Refresh the panel and choose **Approve usage review**. The panel should show **Approved**.
 3. From the owner account, import a second snapshot with a later observation end that is still in the past. Add the sample row below and replace its timestamp with a UTC timestamp inside the new window and within the past hour.
